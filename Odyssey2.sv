@@ -1,276 +1,192 @@
-// FPGA Videopac
-//-----------------------------------------------------------------------------
-//
-// Copyright (c) 2007, Arnim Laeuger (arnim.laeuger@gmx.net)
-//
-// All rights reserved
-//
-// Redistribution and use in source and synthezised forms, with or without
-// modification, are permitted provided that the following conditions are met:
-//
-// Redistributions of source code must retain the above copyright notice,
-// this list of conditions and the following disclaimer.
-//
-// Redistributions in synthesized form must reproduce the above copyright
-// notice, this list of conditions and the following disclaimer in the
-// documentation and/or other materials provided with the distribution.
-//
-// Neither the name of the author nor the names of other contributors may
-// be used to endorse or promote products derived from this software without
-// specific prior written permission.
-//
-// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
-// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
-// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE
-// LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
-// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
-// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
-// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
-// POSSIBILITY OF SUCH DAMAGE.
-//
-// Please report bugs to the author, but before you do so, please
-// make sure that this is not a derivative work and that
-// you have the latest version of this file.
-//
-// Based off MiST port by wsoltys in 2014.
-//
-// Adapted for MiSTer by Kitrinx in 2018
-// Bug fixes and new features added by The spanish videopac team in 2021
+// FPGA Odyssey2 core for the MiSTer project
+// Copyright (c) 2026 Jamie Blanks
 
 module emu
 (
-	//Master input clock
-	input         CLK_50M,
-
-	//Async reset from top-level module.
-	//Can be used as initial reset.
-	input         RESET,
-
-	//Must be passed to hps_io module
-	inout  [48:0] HPS_BUS,
-
-	//Base video clock. Usually equals to CLK_SYS.
-	output        CLK_VIDEO,
-
-	//Multiple resolutions are supported using different CE_PIXEL rates.
-	//Must be based on CLK_VIDEO
-	output        CE_PIXEL,
-
-	//Video aspect ratio for HDMI. Most retro systems have ratio 4:3.
-	output [12:0] VIDEO_ARX,
-	output [12:0] VIDEO_ARY,
-	
-	input  [11:0] HDMI_WIDTH,
-	input  [11:0] HDMI_HEIGHT,
-	output        HDMI_FREEZE,
-	output        HDMI_BLACKOUT,
-	output        HDMI_BOB_DEINT,
-
-
-	output  [7:0] VGA_R,
-	output  [7:0] VGA_G,
-	output  [7:0] VGA_B,
-	output        VGA_HS,
-	output        VGA_VS,
-	output        VGA_DE,    // = ~(VBlank | HBlank)
-	output        VGA_F1,
-	output [1:0]  VGA_SL,
-	output        VGA_SCALER, // Force VGA scaler
-	output        VGA_DISABLE, // analog out is off
-
-`ifdef USE_FB
-	// Use framebuffer in DDRAM (USE_FB=1 in qsf)
-	// FB_FORMAT:
-	//    [2:0] : 011=8bpp(palette) 100=16bpp 101=24bpp 110=32bpp
-	//    [3]   : 0=16bits 565 1=16bits 1555
-	//    [4]   : 0=RGB  1=BGR (for 16/24/32 modes)
-	//
-	// FB_STRIDE either 0 (rounded to 256 bytes) or multiple of pixel size (in bytes)
-	output        FB_EN,
-	output  [4:0] FB_FORMAT,
-	output [11:0] FB_WIDTH,
-	output [11:0] FB_HEIGHT,
-	output [31:0] FB_BASE,
-	output [13:0] FB_STRIDE,
-	input         FB_VBL,
-	input         FB_LL,
-	output        FB_FORCE_BLANK,
-
-	// Palette control for 8bit modes.
-	// Ignored for other video modes.
-	output        FB_PAL_CLK,
-	output  [7:0] FB_PAL_ADDR,
-	output [23:0] FB_PAL_DOUT,
-	input  [23:0] FB_PAL_DIN,
-	output        FB_PAL_WR,
-`endif
-
-	output        LED_USER,  // 1 - ON, 0 - OFF.
-
-	// b[1]: 0 - LED status is system status OR'd with b[0]
-	//       1 - LED status is controled solely by b[0]
-	// hint: supply 2'b00 to let the system control the LED.
-	output  [1:0] LED_POWER,
-	output  [1:0] LED_DISK,
-
-	// I/O board button press simulation (active high)
-	// b[1]: user button
-	// b[0]: osd button
-	output  [1:0] BUTTONS,
-
-	input         CLK_AUDIO, // 24.576 MHz
-	output [15:0] AUDIO_L,
-	output [15:0] AUDIO_R,
-	output        AUDIO_S,   // 1 - signed audio samples, 0 - unsigned
-	output  [1:0] AUDIO_MIX, // 0 - no mix, 1 - 25%, 2 - 50%, 3 - 100% (mono)
-
-	//ADC
-	inout   [3:0] ADC_BUS,
-
-	//SD-SPI
-	output        SD_SCK,
-	output        SD_MOSI,
-	input         SD_MISO,
-	output        SD_CS,
-	input         SD_CD,
-
-`ifdef USE_DDRAM
-	//High latency DDR3 RAM interface
-	//Use for non-critical time purposes
-	output        DDRAM_CLK,
-	input         DDRAM_BUSY,
-	output  [7:0] DDRAM_BURSTCNT,
-	output [28:0] DDRAM_ADDR,
-	input  [63:0] DDRAM_DOUT,
-	input         DDRAM_DOUT_READY,
-	output        DDRAM_RD,
-	output [63:0] DDRAM_DIN,
-	output  [7:0] DDRAM_BE,
-	output        DDRAM_WE,
-`endif
-
-`ifdef USE_SDRAM
-   //SDRAM interface with lower latency
-	output        SDRAM_CLK,
-	output        SDRAM_CKE,
-	output [12:0] SDRAM_A,
-	output  [1:0] SDRAM_BA,
-	inout  [15:0] SDRAM_DQ,
-	output        SDRAM_DQML,
-	output        SDRAM_DQMH,
-	output        SDRAM_nCS,
-	output        SDRAM_nCAS,
-	output        SDRAM_nRAS,
-	output        SDRAM_nWE,
-`endif
-
-`ifdef DUAL_SDRAM
-	//Secondary SDRAM
-	input         SDRAM2_EN,
-	output        SDRAM2_CLK,
-	output [12:0] SDRAM2_A,
-	output  [1:0] SDRAM2_BA,
-	inout  [15:0] SDRAM2_DQ,
-	output        SDRAM2_nCS,
-	output        SDRAM2_nCAS,
-	output        SDRAM2_nRAS,
-	output        SDRAM2_nWE,
-`endif
-
-	input         UART_CTS,
-	output        UART_RTS,
-	input         UART_RXD,
-	output        UART_TXD,
-	output        UART_DTR,
-	input         UART_DSR,
-
-	// Open-drain User port.
-	// 0 - D+/RX
-	// 1 - D-/TX
-	// 2..6 - USR2..USR6
-	// Set USER_OUT to 1 to read from USER_IN.
-	input   [6:0] USER_IN,
-	output  [6:0] USER_OUT,
-
-	input         OSD_STATUS
+	`include "sys/emu_ports.vh"
 );
 
 ///////// Default values for ports not used in this core /////////
 
 assign ADC_BUS  = 'Z;
 assign USER_OUT = '1;
-assign {UART_RTS, UART_TXD, UART_DTR} = 0;
+assign {UART_RTS, UART_TXD, UART_DTR} = 3'b000;
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 assign {SDRAM_DQ, SDRAM_A, SDRAM_BA, SDRAM_CLK, SDRAM_CKE, SDRAM_DQML, SDRAM_DQMH, SDRAM_nWE, SDRAM_nCAS, SDRAM_nRAS, SDRAM_nCS} = 'Z;
-assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_DIN, DDRAM_BE, DDRAM_RD, DDRAM_WE} = '0;  
 
-assign VGA_SL = 0;
-assign VGA_F1 = 0;
-assign VGA_SCALER  = 0;
-assign VGA_DISABLE = 0;
-assign HDMI_FREEZE = 0;
-assign HDMI_BLACKOUT = 0;
-assign HDMI_BOB_DEINT = 0;
+assign VGA_F1         = 1'b0;
+assign VGA_SCALER     = 1'b0;
+assign VGA_DISABLE    = 1'b0;
+assign HDMI_FREEZE    = 1'b0;
+assign HDMI_BLACKOUT  = 1'b0;
+assign HDMI_BOB_DEINT = 1'b0;
 
-assign LED_DISK = 0;
-assign LED_POWER = 0;
-assign BUTTONS = 0;
-
-wire [1:0] ar = status[122:121];
-
-assign VIDEO_ARX = (!ar) ? 12'd4 : (ar - 1'd1);
-assign VIDEO_ARY = (!ar) ? 12'd3 : 12'd0;
+assign LED_DISK  = 2'b00;
+assign LED_POWER = 2'b00;
+assign BUTTONS   = 2'b00;
 
 
 ////////////////////////////  HPS I/O  //////////////////////////////////
 
-// Status Bit Map:
-// 0         1         2         3          4         5         6
-// 01234567890123456789012345678901 23456789012345678901234567890123
-// 0123456789ABCDEFGHIJKLMNOPQRSTUV 0123456789ABCDEFGHIJKLMNOPQRSTUV
-// XXXX   X XXXXXXX  XX
+// Status bits:
+//   0      Reset (RESET key)          15-17    System (model)
+//   1      unused (old Voice Off/On)  18-19    The Voice
+//   2-3    Stereo mix                 20-23    Cart board override
+//   4      Voice audio mixed          24-25    Cart pin B override
+//   6      C7420 32 KB RAM            26-27    Savestate slot
+//   7      Swap joysticks             28       Save state
+//   8      Cold reset                 29       Restore state
+//   9-11   Scandoubler Fx             32-33    Voice balance
+//   12-14  G7200 contrast             34-36    Auto fallback model
+//                                     37       Numstick
+//                                     121-122  Aspect ratio
 
 `include "build_id.v"
 localparam CONF_STR = {
-	"ODYSSEY2;;",
+	"ODYSSEY2;SS3E000000:100000;",
 	"-;",
-	"F1,BIN,Load catridge;",
-	"F2,ROM,Load XROM;",
+	"FS1,BINROM,Load Cartridge;",
+	"F3,CHR,Change VDC Font;",
+	"D0S0,BASWAV,Mount C7420 Tape;",
 	"-;",
-	"F3,CHR,Change VDC font;",
+	"O[17:15],System,Auto,Videopac G7000,Videopac C52,Videopac+ G7400,Jopac JO7400,Odyssey3,Odyssey2;",
+	// Greyed lines naming what Auto picked; menumask shows only the current one
+	"H2d2-,  Auto: Odyssey2;",
+	"H3d3-,  Auto: Videopac G7000;",
+	"H4d4-,  Auto: Videopac C52;",
+	"H5d5-,  Auto: Videopac+ G7400;",
+	"H6d6-,  Auto: Jopac JO7400;",
+	"H7d7-,  Auto: Odyssey3;",
+	"H1O[36:34],Auto Fallback,Odyssey2,Videopac G7000,Videopac C52,Videopac+ G7400,Jopac JO7400,Odyssey3;",
+	"O[7],Swap Joysticks,No,Yes;",
+	"O[37],Numstick,Off,On;",
 	"-;",
-   "OF,System,Odyssey2,Videopac;",
-   "OCE,G7200,Off,Contrast 1,Contrast 2,Contrast 3,Contrast 4,Contrast 5,Contrast 6,Contrast 7;",
- 	"OIJ,Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
-	"O9B,Scandoubler Fx,None,HQ2x,CRT 25%,CRT 50%,CRT 75%;",
-	"O1,The Voice,Off,On;",
-	"O23,Audio,voice(R)/Console(L),25%,50%,Center mixed;",
+	"P1,Cartridge Board;",
+	"P1-;",
+	"P1O[23:20],Board,Auto,Standard,XROM,Rally Bank Latch,3K Banks,Test G7000,Test Videopac+,C7010 Chess,C7420 Computer;",
+	"P1O[25:24],Pin B,Auto,Grounded,Open;",
+	"D0P1O[6],C7420 RAM,16 KB,32 KB;",
+	"P2,Audio & Video;",
+	"P2-;",
+	"P2O[122:121],Aspect Ratio,Original,Full Screen,[ARC1],[ARC2];",
+	"P2O[11:9],Scandoubler FX,None,HQ2x,CRT 25%,CRT 50%,CRT 75%;",
+	"P2O[14:12],G7200,Off,Contrast 1,Contrast 2,Contrast 3,Contrast 4,Contrast 5,Contrast 6,Contrast 7;",
+	"P2O[19:18],The Voice,Auto,Off,On;",
+	"H8d8P2-,  Auto: Off;",
+	"H9d9P2-,  Auto: On;",
+	"P2O[4],Voice Audio,Right,Mixed;",
+	"P2O[33:32],Voice Balance,Normal,Console -6dB,Console -14dB,Voice -6dB;",
+	"P2O[3:2],Stereo Mix,None,25%,50%,100%;",
+	"P3,Savestates;",
+	"P3-;",
+	"P3O[27:26],Savestate Slot,1,2,3,4;",
+	"P3R[28],Save State (Alt-F1);",
+	"P3R[29],Restore State (F1);",
+	"P3O[30],Savestates to SD,On,Off;",
 	"-;",
-	"O7,Swap Joysticks,No,Yes;",
-	"-;",
-	"R0,Reset;",
-	"J,Action,Reset,1,2,3,4,5,6,7,8,9,0;",
+	"R[0],Reset;",
+	"R[8],Cold Reset;",
+	"J,Action,Reset,1,2,3,4,5,6,7,8,9,0,Savestates;",
+	// Pad buttons for each J entry when no core map is saved; Savestates gets none
+	"jn,A,Select,Start,B,X,Y,L,R,L2,R2,L3,R3;",
+	// Info messages for ss_info, counted from 1; 1-4 are unused
+	"I,",
+	"-,",
+	"-,",
+	"-,",
+	"-,",
+	"Slot=L/R Load=U Save=D,",
+	"Active Slot 1,",
+	"Active Slot 2,",
+	"Active Slot 3,",
+	"Active Slot 4,",
+	"Save to state 1,",
+	"Restore state 1,",
+	"Save to state 2,",
+	"Restore state 2,",
+	"Save to state 3,",
+	"Restore state 3,",
+	"Save to state 4,",
+	"Restore state 4,",
+	"State refused;",
 	"V,v",`BUILD_DATE
 };
 
-wire forced_scandoubler;
-wire  [1:0] buttons;
+wire         clk_sys;
+wire         forced_scandoubler;
+wire   [1:0] buttons;
 wire [127:0] status;
-wire [10:0] ps2_key;
-wire [21:0] gamma_bus;
-wire        ioctl_download;
-wire [24:0] ioctl_addr;
-wire [15:0] ioctl_dout;
-wire        ioctl_wait;
-wire        ioctl_wr;
-wire  [7:0] ioctl_index;
+wire  [10:0] ps2_key;
+wire  [21:0] gamma_bus;
+wire  [31:0] joystick_0, joystick_1;
+wire  [15:0] joy_l_analog, joy_r_analog;
 
+wire         ioctl_download;
+wire  [15:0] ioctl_index;
+wire         ioctl_wr;
+wire  [26:0] ioctl_addr;
+wire   [7:0] ioctl_dout;
+wire         ioctl_wait;
 
-wire [15:0] joystick_0,joystick_1;
-wire [24:0] ps2_mouse;
+wire         img_mounted;
+wire         img_readonly;
+wire  [63:0] img_size;
+wire  [31:0] sd_lba;
+wire   [5:0] sd_blk_cnt;
+wire         sd_rd;
+wire         sd_wr;
+wire         sd_ack;
+wire  [13:0] sd_buff_addr;
+wire   [7:0] sd_buff_dout;
+wire   [7:0] sd_buff_din;
+wire         sd_buff_wr;
+
+wire         ss_status_set;
+wire   [1:0] ss_slot;
+wire         ss_info_req;
+wire   [7:0] ss_info;
+
+wire       osd_reset       = status[0];
+wire [1:0] osd_voice       = status[19:18];
+wire       osd_voice_mix   = status[4];
+wire [1:0] osd_voice_vol   = status[33:32];
+wire       osd_c7420_ram   = status[6];
+wire       osd_joy_swap    = status[7];
+wire       osd_cold_reset  = status[8];
+wire [2:0] osd_scale       = status[11:9];
+wire [2:0] osd_contrast    = status[14:12];
+wire [2:0] osd_model       = status[17:15];
+wire [2:0] osd_fallback    = status[36:34];
+wire [3:0] osd_board       = status[23:20];
+wire [1:0] osd_pin_b       = status[25:24];
+wire [1:0] osd_ss_slot     = status[27:26];
+wire [1:0] osd_ss_saveload = status[29:28];
+wire       osd_ss_no_sd    = status[30];
+wire [1:0] osd_aspect      = status[122:121];
+wire       osd_numstick    = status[37];
+
+// System: 0 Auto, 1-5 the o2_model_e codes, 6 Odyssey2, 7 Auto.
+// Voice: 0 Auto, 1 Off, 2 On, 3 Auto. Unused values fall back to the defaults.
+wire       model_auto = (osd_model == 3'd0) || (osd_model == 3'd7);
+wire [2:0] model_man  = (osd_model == 3'd6) ? 3'd0 : osd_model;
+wire [2:0] model_fb   = (osd_fallback > 3'd5) ? 3'd0 : osd_fallback;
+wire       voice_auto = (osd_voice == 2'd0) || (osd_voice == 2'd3);
+wire       voice_on   = (osd_voice == 2'd2);
+wire [3:0] board_sel  = (osd_board > 4'd8) ? 4'd0 : osd_board;
+
+o2_pkg::o2_model_e    model, model_eff;
+wire                  voice_eff;
+cart_pkg::cart_type_e cart_type_osd;
+
+assign model         = o2_pkg::o2_model_e'(model_auto ? model_fb : model_man);
+assign cart_type_osd = cart_pkg::cart_type_e'(board_sel);
+
+// G7400, Jopac and Odyssey3 take the C7420
+wire vpp_model = (model_eff >= 3'd3);
+
+// Hide bits for the "Auto:" lines: bit n clear shows model n (or Voice off/on)
+wire [5:0] auto_model_hide = ~({5'd0, model_auto} << model_eff);
+wire [1:0] auto_voice_hide = ~({1'b0, voice_auto} << voice_eff);
 
 hps_io #(.CONF_STR(CONF_STR)) hps_io
 (
@@ -286,67 +202,58 @@ hps_io #(.CONF_STR(CONF_STR)) hps_io
 	.ioctl_wait(ioctl_wait),
 	.ioctl_index(ioctl_index),
 
+	.img_mounted(img_mounted),
+	.img_readonly(img_readonly),
+	.img_size(img_size),
+	.sd_lba('{sd_lba}),
+	.sd_blk_cnt('{sd_blk_cnt}),
+	.sd_rd(sd_rd),
+	.sd_wr(sd_wr),
+	.sd_ack(sd_ack),
+	.sd_buff_addr(sd_buff_addr),
+	.sd_buff_dout(sd_buff_dout),
+	.sd_buff_din('{sd_buff_din}),
+	.sd_buff_wr(sd_buff_wr),
+
 	.forced_scandoubler(forced_scandoubler),
 
 	.buttons(buttons),
 	.status(status),
-	.status_menumask({status[5]}),
+	// The savestate engine writes the slot it picked back into the slot bits
+	.status_in({status[127:28], ss_slot, status[25:0]}),
+	.status_set(ss_status_set),
+	.status_menumask({6'd0, auto_voice_hide, auto_model_hide, ~model_auto, ~vpp_model}),
+	.info_req(ss_info_req),
+	.info(ss_info),
 
 	.joystick_0(joystick_0),
 	.joystick_1(joystick_1),
+	// analog -127..+127, Y: [15:8], X: [7:0]
+	.joystick_l_analog_0(joy_l_analog),
+	.joystick_r_analog_0(joy_r_analog),
 
 	.ps2_key(ps2_key)
 );
 
-wire       PAL = status[15];
-wire       joy_swap = status[7];
-
-wire       VOICE = status[1];
-wire       G7200    = (CONTRAST != 3'd0);
-wire [2:0] CONTRAST = status[14:12];
-
-wire [15:0] joya = joy_swap ? joystick_1 : joystick_0;
-wire [15:0] joyb = joy_swap ? joystick_0 : joystick_1;
+assign LED_USER = ioctl_download;
 
 
 ///////////////////////  CLOCK/RESET  ///////////////////////////////////
 
-
-wire clock_locked;
-wire clk_2m5;
-wire clk_sys;
-
-
-////////////The Voice /////////////////////////////////////////////////
-
-
-wire clk_750k;  
-
- 
-pll_thevoice pll_thevoice
-( 
-  .inclk0(CLK_50M),
-  .c0    (clk_750k),
-  .c1    (clk_2m5)
-);
-
-////////////////////////////////////////////////////////////////////////
-
+wire        pll_locked;
 wire [63:0] reconfig_to_pll;
 wire [63:0] reconfig_from_pll;
 
 pll pll
 (
 	.refclk(CLK_50M),
-	.rst(0),
+	.rst(1'b0),
 	.outclk_0(),
 	.outclk_1(clk_sys),
 	.reconfig_to_pll(reconfig_to_pll),
 	.reconfig_from_pll(reconfig_from_pll),
-	.locked(clock_locked)
+	.locked(pll_locked)
 );
-
-
 
 wire        cfg_waitrequest;
 reg         cfg_write;
@@ -356,9 +263,9 @@ reg  [31:0] cfg_data;
 pll_cfg pll_cfg
 (
 	.mgmt_clk(CLK_50M),
-	.mgmt_reset(0),
+	.mgmt_reset(1'b0),
 	.mgmt_waitrequest(cfg_waitrequest),
-	.mgmt_read(0),
+	.mgmt_read(1'b0),
 	.mgmt_readdata(),
 	.mgmt_write(cfg_write),
 	.mgmt_address(cfg_address),
@@ -367,498 +274,319 @@ pll_cfg pll_cfg
 	.reconfig_from_pll(reconfig_from_pll)
 );
 
-wire [1:0] col = status[4:3];
+// clk_sys per model. VCO = 50 MHz x (M + K / 2^32), clk_sys = VCO / C1.
+//   Odyssey2, Odyssey3   M  9  K 7332F2C7  C1 11  42.954528 MHz
+//   G7000, G7400         M 11  K 599DD614  C1 16  35.468952 MHz
+//   C52                  M 11  K 66516DB1  C1 16  35.624000 MHz
+//   Jopac                M 11  K 66666666  C1 16  35.625000 MHz
+// C0 is not used.
+reg   [2:0] cfg_model = 3'd0;   // rate the PLL is set for; it powers up at the Odyssey2 rate
+reg         cfg_ready = 1'b0;   // PLL locked and settled at cfg_model's rate
+reg  [31:0] cfg_m, cfg_k, cfg_c0, cfg_c1;
 
+always @(*) begin
+	case (cfg_model)
+		o2_pkg::O2_G7000, o2_pkg::O2_G7400: begin
+			cfg_m = 32'h00020605; cfg_k = 32'h599DD614; cfg_c0 = 32'h00027271; cfg_c1 = 32'h00040808;
+		end
+		o2_pkg::O2_C52: begin
+			cfg_m = 32'h00020605; cfg_k = 32'h66516DB1; cfg_c0 = 32'h00027271; cfg_c1 = 32'h00040808;
+		end
+		o2_pkg::O2_JOPAC: begin
+			cfg_m = 32'h00020605; cfg_k = 32'h66666666; cfg_c0 = 32'h00027271; cfg_c1 = 32'h00040808;
+		end
+		default: begin
+			cfg_m = 32'h00020504; cfg_k = 32'h7332F2C7; cfg_c0 = 32'h00025F5E; cfg_c1 = 32'h00060605;
+		end
+	endcase
+end
+
+// The PLL follows the model o2_system runs, which holds while the savestate
+// engine owns the machine. A model change drops cfg_ready, waits a few clocks
+// so clk_sys sees it low before cfg_model moves, writes the new settings, then
+// raises cfg_ready once the PLL has stayed locked for 2.6 ms.
 always @(posedge CLK_50M) begin : cfg_block
-	reg pald = 0, pald2 = 0;
-	reg [3:0] state = 0;
+	reg  [2:0] model_s1, model_s2, model_s3;
+	reg        locked_s1, locked_s2;
+	reg  [2:0] step = 3'd0;
+	reg [16:0] settle = 17'd0;
 
-	pald <= status[15];
-	pald2 <= pald;
+	model_s1  <= model_eff;
+	model_s2  <= model_s1;
+	model_s3  <= model_s2;
+	locked_s1 <= pll_locked;
+	locked_s2 <= locked_s1;
+	cfg_write <= 1'b0;
 
-	cfg_write <= 0;
-	if(pald2 != pald) state <= 1;
-
-	if(!cfg_waitrequest) begin
-		if(state) state<=state+1'd1;
-			case(state)
-				1: begin
-				cfg_address <= 0;
-				cfg_data <= 0;
-				cfg_write <= 1;
-				end
-				5: begin
-				cfg_address <= 4;
-				cfg_data <= pald2 ? 'h00020605 : 'h00020504;
-				cfg_write <= 1;
-				end
-				7: begin
-				cfg_address <= 5;
-				cfg_data <= pald2 ? 'h00027271 : 'h00025F5E;
-				cfg_write <= 1;
-				end
-				9: begin
-				cfg_address <= 5;
-				cfg_data <= pald2 ? 'h00040404 : 'h00060605;
-				cfg_write <= 1;
-				end
-				11: begin
-				cfg_address <= 7;
-				cfg_data <= pald2 ? 'h5999999A : 'h7332F2C7;
-				cfg_write <= 1;
-				end
-				13: begin
-				cfg_address <= 2;
-				cfg_data <= 0;
-				cfg_write <= 1;
-				end
-			endcase
+	if (step == 3'd0) begin
+		if (model_s2 == model_s3 && model_s3 != cfg_model) begin
+			cfg_ready <= 1'b0;
+			settle    <= 17'd0;
+			step      <= 3'd1;
+		end else if (!locked_s2 || cfg_waitrequest) begin
+			settle    <= 17'd0;
+		end else if (&settle) begin
+			cfg_ready <= 1'b1;
+		end else begin
+			settle    <= settle + 17'd1;
+		end
+	end else if (step == 3'd1) begin
+		settle <= settle + 17'd1;
+		if (settle[3]) begin
+			cfg_model <= model_s3;
+			step      <= 3'd2;
+		end
+	end else if (!cfg_waitrequest && !cfg_write) begin
+		cfg_write <= 1'b1;
+		step      <= step + 3'd1;
+		case (step)
+			3'd2: begin cfg_address <= 6'd0; cfg_data <= 32'd0;  end   // waitrequest mode
+			3'd3: begin cfg_address <= 6'd4; cfg_data <= cfg_m;  end
+			3'd4: begin cfg_address <= 6'd5; cfg_data <= cfg_c0; end
+			3'd5: begin cfg_address <= 6'd5; cfg_data <= cfg_c1; end
+			3'd6: begin cfg_address <= 6'd7; cfg_data <= cfg_k;  end
+			default: begin                                          // start
+				cfg_address <= 6'd2;
+				cfg_data    <= 32'd0;
+				step        <= 3'd0;
+			end
+		endcase
 	end
 end
 
-// hold machine in reset until first download starts
-reg old_pal = 0;
+// clk_ok drops in the same clk as a model change and stays low until the
+// PLL has settled at that model's rate.
+reg [2:0] cfg_model_s1, cfg_model_s2;
+reg       cfg_ready_s1, cfg_ready_s2;
+reg       locked_c1, locked_c2;
+reg       reset_s1, reset_s2;
 
 always @(posedge clk_sys) begin
-	old_pal <= PAL;
+	cfg_model_s1 <= cfg_model;
+	cfg_model_s2 <= cfg_model_s1;
+	cfg_ready_s1 <= cfg_ready;
+	cfg_ready_s2 <= cfg_ready_s1;
+	locked_c1    <= pll_locked;
+	locked_c2    <= locked_c1;
+	reset_s1     <= RESET;
+	reset_s2     <= reset_s1;
 end
 
-wire reset = buttons[1] | status[0] | ioctl_download | (old_pal != PAL);
-
-// Original Clocks:
-// Standard    NTSC           PAL
-// Sys clock   42.95454       70.9379
-// Main clock  21.47727 MHz   35.46895 MHz // ntsc/pal colour carrier times 3/4 respectively
-// VDC divider 3              5
-// VDC clock   7.159 MHz      7.094 MHz
-// CPU divider 4              6
-// CPU clock   5.369 MHz      5.911 MHz
-
-reg clk_cpu_en;
-reg clk_vdc_en;
-
-reg [3:0] clk_cpu_en_ctr;
-reg [3:0] clk_vdc_en_ctr;
-
-// Generate pulse enables for cpu and vdc
-
-always @(posedge clk_sys or posedge reset) begin
-	if (reset) begin
-		clk_cpu_en_ctr <= 4'd0;
-		clk_vdc_en_ctr <= 4'd0;
-	end else begin
-
-		// CPU Counter
-		if (clk_cpu_en_ctr >= (PAL ? 4'd11 : 4'd7)) begin
-			clk_cpu_en_ctr <= 4'd0;
-			clk_cpu_en <= 1;
-		end else begin
-			clk_cpu_en_ctr <= clk_cpu_en_ctr + 4'd1;
-			clk_cpu_en <= 0;
-		end
-
-		// VDC Counter
-		if (clk_vdc_en_ctr >= (PAL ? 4'd9 : 4'd5)) begin
-			clk_vdc_en_ctr <= 4'd0;
-			clk_vdc_en <= 1;
-		end else begin
-			clk_vdc_en_ctr <= clk_vdc_en_ctr + 4'd1;
-			clk_vdc_en <= 0;
-		end
-	end
-end
+wire clk_ok     = locked_c2 & cfg_ready_s2 & (cfg_model_s2 == model_eff);
+wire cold_reset = reset_s2 | osd_cold_reset;
+wire reset_key  = osd_reset | buttons[1];
 
 
 ////////////////////////////  SYSTEM  ///////////////////////////////////
 
-wire cart_cs;
-wire cart_cs_n;
+wire       ce_pix;
+wire [7:0] vid_r, vid_g, vid_b;
+wire       hsync, vsync, hblank, vblank;
+wire [11:0] numstick_keys;   // from the numstick below
 
-vp_console vp
+o2_system o2_system
 (
-	// System
-	.is_pal_g       (PAL),
-	.clk_i          (clk_sys),
-	.clk_cpu_en_i   (clk_cpu_en),
-	.clk_vdc_en_i   (clk_vdc_en),
-	.clk_750k       (clk_750k),
-	.clk_2m5        (clk_2m5),
+	.clk             (clk_sys),
+	.clk_ok          (clk_ok),
+	.model           (model),
+	.model_auto      (model_auto),
+	.voice           (voice_on),
+	.voice_auto      (voice_auto),
+	.model_eff       (model_eff),
+	.voice_eff       (voice_eff),
+	.c7420_ram32     (osd_c7420_ram),
+	.cart_type_osd   (cart_type_osd),
+	.pin_b_osd       (osd_pin_b),
+	.cold_reset      (cold_reset),
+	.reset_key       (reset_key),
+	.joy_swap        (osd_joy_swap),
+	.audio_sep       (~osd_voice_mix),
+	.voice_vol       (osd_voice_vol),
 
-	.res_n_i        (~reset & joy_reset), // low to reset
+	.ioctl_download  (ioctl_download),
+	.ioctl_index     (ioctl_index[7:0]),
+	.ioctl_wr        (ioctl_wr),
+	.ioctl_addr      (ioctl_addr[24:0]),
+	.ioctl_dout      (ioctl_dout),
+	.ioctl_wait      (ioctl_wait),
+	.img_mounted     (img_mounted),
+	.img_readonly    (img_readonly),
+	.img_size        (img_size),
+	.sd_lba          (sd_lba),
+	.sd_blk_cnt      (sd_blk_cnt),
+	.sd_rd           (sd_rd),
+	.sd_wr           (sd_wr),
+	.sd_ack          (sd_ack),
+	.sd_buff_addr    (sd_buff_addr),
+	.sd_buff_dout    (sd_buff_dout),
+	.sd_buff_din     (sd_buff_din),
+	.sd_buff_wr      (sd_buff_wr),
+	.ps2_key         (ps2_key),
+	.joystick_0      (joystick_0),
+	.joystick_1      (joystick_1),
+	.keypad          (numstick_keys),
 
-	// Cart Data
-	.cart_cs_o      (cart_cs),
-	.cart_cs_n_o    (cart_cs_n),
-	.cart_wr_n_o    (cart_wr_n),   // Cart write
-	.cart_a_o       (cart_addr),   // Cart Address
-	.cart_d_i       (cart_do), // Cart Data
-	.cart_d_o       (cart_di),     // Cart data out
-	.cart_bs0_o     (cart_bank_0), // Bank switch 0
-	.cart_bs1_o     (cart_bank_1), // Bank Switch 1
-	.cart_psen_n_o  (cart_rd_n),   // Program Store Enable (read)
-	.cart_t0_i      (),
-	.cart_t0_o      (),
-	.cart_t0_dir_o  (),
-	// Char Rom data
-	.char_d_i       (char_do), // Char Data
-	.char_a_o       (char_addr),
-	.char_en        (char_en),
+	// Savestates: OSD slot and save/load, slot write-back, messages
+	.ss_osd_slot     (osd_ss_slot),
+	.ss_osd_saveload (osd_ss_saveload),
+	.ss_to_sd        (~osd_ss_no_sd),
+	.ss_status_set   (ss_status_set),
+	.ss_slot         (ss_slot),
+	.ss_info_req     (ss_info_req),
+	.ss_info         (ss_info),
 
+	.ce_pix          (ce_pix),
+	.vga_r           (vid_r),
+	.vga_g           (vid_g),
+	.vga_b           (vid_b),
+	.hsync           (hsync),
+	.vsync           (vsync),
+	.hblank          (hblank),
+	.vblank          (vblank),
 
-	// Input
-	.joy_up_n_i     (joy_up), //-- idx = 0 : left joystick -- idx = 1 : right joystick
-	.joy_down_n_i   (joy_down),
-	.joy_left_n_i   (joy_left),
-	.joy_right_n_i  (joy_right),
-	.joy_action_n_i (joy_action),
+	.audio_l         (AUDIO_L),
+	.audio_r         (AUDIO_R),
 
-	.keyb_dec_o     (kb_dec),
-	.keyb_enc_i     (kb_enc),
+	// Savestate slots in DDR3
+	.ddram_busy      (DDRAM_BUSY),
+	.ddram_burstcnt  (DDRAM_BURSTCNT),
+	.ddram_addr      (DDRAM_ADDR),
+	.ddram_dout      (DDRAM_DOUT),
+	.ddram_dout_ready(DDRAM_DOUT_READY),
+	.ddram_rd        (DDRAM_RD),
+	.ddram_din       (DDRAM_DIN),
+	.ddram_be        (DDRAM_BE),
+	.ddram_we        (DDRAM_WE),
 
-	// Video
-	.r_o            (R),
-	.g_o            (G),
-	.b_o            (B),
-	.l_o            (luma),
-	.hsync_n_o      (HSync),
-	.vsync_n_o      (VSync),
-	.hblank_o          (HBlank),
-	.vblank_o          (VBlank),
-
-	// Sound
-	.snd_o          (),
-	.snd_vec_o      (snd),
-	
-	//The voice
-	.voice_enable   (VOICE),
-	.snd_voice_o    (voice_out)
-); 
-
-////////////////////////////////////////////////////////////////////////
-rom  rom
-(
-	.clock(clk_sys),
-	.address((ioctl_download && ioctl_index < 3)? ioctl_addr[13:0] : rom_addr),
-	.data(ioctl_dout),
-	.wren(ioctl_wr&& ioctl_index <3),
-	.rden(XROM ? rom_oe_n : ~cart_rd_n),
-	.q(cart_do)
+	.dbg_ale         (),
+	.dbg_psen_n      (),
+	.dbg_rd_n        (),
+	.dbg_wr_n        (),
+	.dbg_db          (),
+	.dbg_p2          (),
+	.dbg_rgbl        (),
+	.dbg_cart_display()
 );
 
-char_rom  char_rom
-(
-	.clock(clk_sys),
-	.address((ioctl_download && ioctl_index == 3) ? ioctl_addr[8:0] : char_addr),
-	.data(ioctl_dout),
-	.wren(ioctl_wr && ioctl_index == 3),
-	.rden(char_en),
-	.q(char_do)
-);
+assign DDRAM_CLK = clk_sys;
 
-wire [11:0] cart_addr;
-wire [7:0]  cart_do;
-wire [11:0] char_addr;
-wire [7:0]  char_do;
-wire cart_wr_n;
-wire [7:0] cart_di;
-
-wire char_en;
-wire cart_bank_0;
-wire cart_bank_1;
-wire cart_rd_n;
-reg [15:0]  cart_size;
-wire XROM;
-wire rom_oe_n = ~(cart_cs_n & cart_bank_0) & cart_rd_n ;
-wire [13:0] rom_addr;
-
-reg old_download = 0;
-
-
-always @(posedge clk_sys) begin
-	old_download <= ioctl_download;
-
-	if (~old_download & ioctl_download)
-	begin
-		cart_size <= 16'd0;
-		XROM <= (ioctl_index == 2);
-	end
-	else if (ioctl_download & ioctl_wr)
-		cart_size <= cart_size + 16'd1;
-end
-
-
-always @(*)
-  begin
-   if (XROM == 1'b1)
-	   rom_addr <= {2'b0, cart_addr[11:0]};
-	else
-	case (cart_size)
-	  16'h1000 : rom_addr <= {1'b0,cart_bank_0, cart_addr[11], cart_addr[9:0]};  //4k
-	  16'h2000 : rom_addr <= {cart_bank_1,cart_bank_0, cart_addr[11], cart_addr[9:0]};   //8K
-	  16'h4000 : rom_addr <= {cart_bank_1,cart_bank_0, cart_addr[11:0]}; //12K (16k banked)
-	  default  : rom_addr <= {1'b0, cart_addr[11], cart_addr[9:0]};
-	endcase
-  end
 
 ////////////////////////////  SOUND  ////////////////////////////////////
 
-wire signed[3:0] snd;
-wire signed [15:0] voice_out; 
-
-wire signed [15:0] sound_s = {2'b0,snd,snd,snd,2'b0};
-wire signed [15:0] voice_s = VOICE ? {voice_out[15],voice_out[11:0],3'b0} : 16'b0;
-
-assign AUDIO_L = sound_s;
-assign AUDIO_R = voice_s;
-assign AUDIO_S = 1;
+assign AUDIO_S   = 1'b1;
 assign AUDIO_MIX = status[3:2];
+
 
 ////////////////////////////  VIDEO  ////////////////////////////////////
 
-
-wire R;
-wire G;
-wire B;
-wire luma;
-
-wire HSync;
-wire VSync;
-wire VBlank;
-wire HBlank;
-wire [7:0] video;
-wire ce_pix_out; 
-wire freeze_sync;
-
-wire ce_pix = clk_vdc_en;
-
-wire [7:0] Rx = color_lut_vp[{R, G, B, luma}][23:16];
-wire [7:0] Gx = color_lut_vp[{R, G, B, luma}][15:8];
-wire [7:0] Bx = color_lut_vp[{R, G, B, luma}][7:0];
+// G7200 monochrome monitor: each contrast setting mixes the colour bits
+// differently before they are summed to grey.
+reg [7:0] mono_r, mono_g, mono_b;
 
 always @(*) begin
-        casex (CONTRAST)
-                3'd1:    colors <= {{Rx[7:1],Bx[7]}  ,{Gx[7]  ,Rx[7:1]},{Rx[7:1],Bx[7]}  };
-                3'd2:    colors <= {{Rx[7:2],Bx[7:6]},{Gx[7:6],Rx[7:2]},{Rx[7:2],Bx[7:6]}};
-                3'd3:    colors <= {{Rx[7:4],Bx[7:4]},{Gx[7:4],Rx[7:4]},{Rx[7:4],Bx[7:4]}};
-                3'd4:    colors <= {Rx,Gx,Bx};
-                3'd5:    colors <= {{Bx[7:4],Rx[7:4]},{Gx[7:4],Bx[7:4]},{Bx[7:4],Rx[7:4]}};
-                3'd6:    colors <= {{Bx[7:2],Rx[7:6]},{Gx[7:6],Bx[7:2]},{Bx[7:2],Rx[7:6]}};
-                3'd7:    colors <= {{Bx[7:1],Rx[7]}  ,{Gx[7]  ,Bx[7:1]},{Bx[7:1],Rx[7]}  };
-           default: colors <= {Rx,Gx,Bx};
-        endcase
+	case (osd_contrast)
+		3'd1:    {mono_r, mono_g, mono_b} = {{vid_r[7:1], vid_b[7]},   {vid_g[7],   vid_r[7:1]}, {vid_r[7:1], vid_b[7]}};
+		3'd2:    {mono_r, mono_g, mono_b} = {{vid_r[7:2], vid_b[7:6]}, {vid_g[7:6], vid_r[7:2]}, {vid_r[7:2], vid_b[7:6]}};
+		3'd3:    {mono_r, mono_g, mono_b} = {{vid_r[7:4], vid_b[7:4]}, {vid_g[7:4], vid_r[7:4]}, {vid_r[7:4], vid_b[7:4]}};
+		3'd5:    {mono_r, mono_g, mono_b} = {{vid_b[7:4], vid_r[7:4]}, {vid_g[7:4], vid_b[7:4]}, {vid_b[7:4], vid_r[7:4]}};
+		3'd6:    {mono_r, mono_g, mono_b} = {{vid_b[7:2], vid_r[7:6]}, {vid_g[7:6], vid_b[7:2]}, {vid_b[7:2], vid_r[7:6]}};
+		3'd7:    {mono_r, mono_g, mono_b} = {{vid_b[7:1], vid_r[7]},   {vid_g[7],   vid_b[7:1]}, {vid_b[7:1], vid_r[7]}};
+		default: {mono_r, mono_g, mono_b} = {vid_r, vid_g, vid_b};
+	endcase
 end
 
+// Y = 0.28 R + 0.56 G + 0.125 B; peaks at 242, so 8 bits hold it
+wire [7:0] grey = (mono_r >> 2) + (mono_r >> 5) + (mono_g >> 1) + (mono_g >> 4) + (mono_b >> 4) + (mono_b >> 4);
+wire       g7200 = (osd_contrast != 3'd0);
 
-wire [23:0] colors;
-
-assign CLK_VIDEO = clk_sys;
-assign VGA_F1 = 0;
-
-
-wire [2:0] scale = status[11:9];
-wire [2:0] sl = scale ? scale - 1'd1 : 3'd0;
-
-
-wire [7:0] grayscale;
-
-vga_to_greyscale vga_to_greyscale
-(
-        .r_in  (colors[23:16]),
-        .g_in  (colors[15:8]),
-        .b_in  (colors[7:0]),
-        .y_out (grayscale)
-);
-
-
-video_mixer #(.LINE_LENGTH(455)) video_mixer
-(
-
-   .*,
-	//.clk_vid(clk_sys),
-	.HBlank(HBlank),
-	.VBlank(VBlank),
-	.HSync(HSync),
-	.VSync(VSync),
-	//.ce_pix(ce_pix),
-
-	.scandoubler(scale || forced_scandoubler),
-	//.scanlines(0),
-	.hq2x(scale==1),
-	//.mono(0),
-
-	.R(G7200 ? grayscale : Rx),
-   .G(G7200 ? grayscale : Gx),
-   .B(G7200 ? grayscale : Bx)
-
-);
+wire [2:0] sl = osd_scale ? osd_scale - 3'd1 : 3'd0;
 
 assign CLK_VIDEO = clk_sys;
-//assign CE_PIXEL = ce_pix;
+assign VGA_SL    = sl[1:0];
 
-////////////////////////////  INPUT  ////////////////////////////////////
+// The 50 Hz models are measured against the PAL visible area
+wire        pal_model = (model_eff != o2_pkg::O2_ODYSSEY2) && (model_eff != o2_pkg::O2_ODYSSEY3);
+wire [11:0] crt_arx, crt_ary;
 
-// [6-15] = Num Keys
-// [5]    = Reset
-// [4]    = Action
-// [3]    = UP
-// [2]    = DOWN
-// [1]    = LEFT
-// [0]    = RIGHT
+assign VIDEO_ARX = (osd_aspect == 2'd0) ? {1'b0, crt_arx} : {11'd0, osd_aspect - 2'd1};
+assign VIDEO_ARY = (osd_aspect == 2'd0) ? {1'b0, crt_ary} : 13'd0;
 
-wire [6:1] kb_dec;
-wire [14:7] kb_enc;
-wire kb_read_ack;
-
-reg [7:0] ps2_ascii;
-reg ps2_changed;
-reg ps2_released;
-
-reg [7:0] joy_ascii;
-reg [9:0] joy_changed;
-reg joy_released;
-
-wire [9:0] joy_numpad = (joya[15:6] | joyb[15:6]);
-
-// If the user tries hard enough with the gamepad they can get keys stuck
-// until they press them again. This could stand to be improved in the future.
-
-always @(posedge clk_sys) begin
-	reg old_state;
-	reg [9:0] old_joy;
-
-	old_state <= ps2_key[10];
-	old_joy <= joy_numpad;
-
-	ps2_changed <= (old_state != ps2_key[10]);
-	ps2_released <= ~ps2_key[9];
-
-	joy_changed <= (joy_numpad ^ old_joy);
-	joy_released <= (joy_numpad ? 1'b0 : 1'b1);
-
-	if(old_state != ps2_key[10]) begin
-		casex(ps2_key[8:0])
-			'hX16: ps2_ascii <= "1"; // 1
-			'hX1E: ps2_ascii <= "2"; // 2
-			'hX26: ps2_ascii <= "3"; // 3
-			'hX25: ps2_ascii <= "4"; // 4
-			'hX2E: ps2_ascii <= "5"; // 5
-			'hX36: ps2_ascii <= "6"; // 6
-			'hX3D: ps2_ascii <= "7"; // 7
-			'hX3E: ps2_ascii <= "8"; // 8
-			'hX46: ps2_ascii <= "9"; // 9
-			'hX45: ps2_ascii <= "0"; // 0
-
-			'hX1C: ps2_ascii <= "a"; // a
-			'hX32: ps2_ascii <= "b"; // b
-			'hX21: ps2_ascii <= "c"; // c
-			'hX23: ps2_ascii <= "d"; // d
-			'hX24: ps2_ascii <= "e"; // e
-			'hX2B: ps2_ascii <= "f"; // f
-			'hX34: ps2_ascii <= "g"; // g
-			'hX33: ps2_ascii <= "h"; // h
-			'hX43: ps2_ascii <= "i"; // i
-			'hX3B: ps2_ascii <= "j"; // j
-			'hX42: ps2_ascii <= "k"; // k
-			'hX4B: ps2_ascii <= "l"; // l
-			'hX3A: ps2_ascii <= "m"; // m
-			'hX31: ps2_ascii <= "n"; // n
-			'hX44: ps2_ascii <= "o"; // o
-			'hX4D: ps2_ascii <= "p"; // p
-			'hX15: ps2_ascii <= "q"; // q
-			'hX2D: ps2_ascii <= "r"; // r
-			'hX1B: ps2_ascii <= "s"; // s
-			'hX2C: ps2_ascii <= "t"; // t
-			'hX3C: ps2_ascii <= "u"; // u
-			'hX2A: ps2_ascii <= "v"; // v
-			'hX1D: ps2_ascii <= "w"; // w
-			'hX22: ps2_ascii <= "x"; // x
-			'hX35: ps2_ascii <= "y"; // y
-			'hX1A: ps2_ascii <= "z"; // z
-			'hX29: ps2_ascii <= " "; // space
-
-			'hX79: ps2_ascii <= "+"; // +
-			'hX7B: ps2_ascii <= "-"; // -
-			'hX7C: ps2_ascii <= "*"; // *
-			'hX4A: ps2_ascii <= "/"; // /
-			'hX55: ps2_ascii <= "="; // /
-			'hX1F: ps2_ascii <= 8'h11; // gui l / yes
-			'hX27: ps2_ascii <= 8'h12; // gui r / no
-			'hX5A: ps2_ascii <= 8'd10; // enter
-			'hX66: ps2_ascii <= 8'd8; // backspace
-			default: ps2_ascii <= 8'h00;
-		endcase
-	end else if (joy_numpad) begin
-		if (joy_numpad[0])
-			joy_ascii <= "1";
-		else if (joy_numpad[1])
-			joy_ascii <= "2";
-		else if (joy_numpad[2])
-			joy_ascii <= "3";
-		else if (joy_numpad[3])
-			joy_ascii <= "4";
-		else if (joy_numpad[4])
-			joy_ascii <= "5";
-		else if (joy_numpad[5])
-			joy_ascii <= "6";
-		else if (joy_numpad[6])
-			joy_ascii <= "7";
-		else if (joy_numpad[7])
-			joy_ascii <= "8";
-		else if (joy_numpad[8])
-			joy_ascii <= "9";
-		else if (joy_numpad[9])
-			joy_ascii <= "0";
-		else
-			joy_ascii <= 8'h00;
-	end
-end
-
-vp_keymap vp_keymap
+// "Original" is the unblanked picture's shape on a 4:3 set
+auto_crt_ar crt_ar
 (
-	.clk_i(clk_sys),
-	.res_n_i(~reset),
-	.keyb_dec_i(kb_dec),
-	.keyb_enc_o(kb_enc),
-
-	.rx_data_ready_i(ps2_changed || joy_changed),
-	.rx_ascii_i(ps2_changed ? ps2_ascii : joy_ascii),
-	.rx_released_i(ps2_released && joy_released),
-	.rx_read_o(kb_read_ack)
+	.clk    (clk_sys),
+	.reset  (reset_s2),
+	.ce_pix (ce_pix),
+	.use_b  (pal_model),
+	.hsync  (hsync),
+	.vsync  (vsync),
+	.hblank (hblank),
+	.vblank (vblank),
+	.arx    (crt_arx),
+	.ary    (crt_ary)
 );
 
-// Joystick wires are low when pressed
-// Passed as a vector bit 1 = left bit 0 = right
-// There is no definition as to which is player 1
+// Keypad popup on the first pad's analog sticks, drawn over the G7200 grey.
+// Times are for the 42.95 MHz NTSC clk_sys; the 35.5 MHz PAL models run
+// them about 20% longer.
+wire [7:0] ns_r, ns_g, ns_b;
 
-wire [1:0] joy_up     = {~joya[3], ~joyb[3]};
-wire [1:0] joy_down   = {~joya[2], ~joyb[2]};
-wire [1:0] joy_left   = {~joya[1], ~joyb[1]};
-wire [1:0] joy_right  = {~joya[0], ~joyb[0]};
-wire [1:0] joy_action = {~joya[4], ~joyb[4]};
-wire       joy_reset  = ~joya[5] & ~joyb[5];
+numstick #(
+	.HOLD_CYCLES      (42954545),   // 1 s
+	.PRESS_CYCLES     (6443182),    // 0.15 s
+	.RECENTER_CYCLES  (1718182),    // 0.04 s
+	.DEFAULT_ACTIVE_W (367),
+	.DEFAULT_ACTIVE_H (242),
+	.CELL_W           (32)
+) numstick
+(
+	.clk_sys      (clk_sys),
+	.ce_pix       (ce_pix),
+	.reset        (reset_s2),
+	.enable       (osd_numstick),
+	.hblank       (hblank),
+	.vblank       (vblank),
+	.in_r         (g7200 ? grey : vid_r),
+	.in_g         (g7200 ? grey : vid_g),
+	.in_b         (g7200 ? grey : vid_b),
+	.stick_l_x    (joy_l_analog[7:0]),
+	.stick_l_y    (joy_l_analog[15:8]),
+	.stick_r_x    (joy_r_analog[7:0]),
+	.stick_r_y    (joy_r_analog[15:8]),
+	.keypad_press (numstick_keys),
+	.out_r        (ns_r),
+	.out_g        (ns_g),
+	.out_b        (ns_b)
+);
 
+video_mixer #(.LINE_LENGTH(456)) video_mixer
+(
+	.CLK_VIDEO(CLK_VIDEO),
+	.CE_PIXEL(CE_PIXEL),
+	.ce_pix(ce_pix),
 
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+	.scandoubler(osd_scale || forced_scandoubler),
+	.hq2x(osd_scale == 3'd1),
+	.gamma_bus(gamma_bus),
 
-// LUT using calibrated palette
-wire [23:0] color_lut_vp[16] = '{
-	  24'h000000,    //BLACK
-	  24'h676767,    //GREY
-	  24'h1a37be,    //BLUE
-	  24'h5c80f6,    //BLUE I
-	  24'h006d07,    //GREEN
-	  24'h56c469,    //GREEN I
-	  24'h2aaabe,    //BLUE GREEN
-	  24'h77e6eb,    //BLUE-GREEN I
-	  24'h790000,    //RED
-	  24'hc75151,    //RED I
-	  24'h94309f,    //VIOLET
-	  24'hdc84e8,    //VIOLET I
-	  24'h77670b,    //KAHKI
-	  24'hc6b86a,    //KAHKI I
-	  24'hcecece,    //GREY I 
-	  24'hffffff     //WHITE
-};
+	.R(ns_r),
+	.G(ns_g),
+	.B(ns_b),
 
+	.HSync(hsync),
+	.VSync(vsync),
+	.HBlank(hblank),
+	.VBlank(vblank),
+
+	.HDMI_FREEZE(HDMI_FREEZE),
+	.freeze_sync(),
+
+	.VGA_R(VGA_R),
+	.VGA_G(VGA_G),
+	.VGA_B(VGA_B),
+	.VGA_VS(VGA_VS),
+	.VGA_HS(VGA_HS),
+	.VGA_DE(VGA_DE)
+);
 
 endmodule
