@@ -37,6 +37,7 @@ set_global_assignment -name PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION ON
 set_global_assignment -name PHYSICAL_SYNTHESIS_REGISTER_RETIMING ON
 set_global_assignment -name OPTIMIZATION_TECHNIQUE SPEED
 set_global_assignment -name MUX_RESTRUCTURE ON
+set_global_assignment -name REMOVE_REDUNDANT_LOGIC_CELLS ON
 set_global_assignment -name AUTO_DELAY_CHAINS_FOR_HIGH_FANOUT_INPUT_PINS ON
 set_global_assignment -name PHYSICAL_SYNTHESIS_COMBO_LOGIC_FOR_AREA ON
 set_global_assignment -name ADV_NETLIST_OPT_SYNTH_WYSIWYG_REMAP ON
@@ -47,140 +48,32 @@ set_global_assignment -name ECO_OPTIMIZE_TIMING ON
 set_global_assignment -name PERIPHERY_TO_CORE_PLACEMENT_AND_ROUTING_OPTIMIZATION ON
 set_global_assignment -name PHYSICAL_SYNTHESIS_ASYNCHRONOUS_SIGNAL_PIPELINING ON
 set_global_assignment -name ALM_REGISTER_PACKING_EFFORT MEDIUM
-set_global_assignment -name SEED 1
+set_global_assignment -name SEED 5
 
-#set_global_assignment -name VERILOG_MACRO "ARCADE_SYS=1"
-#set_global_assignment -name VERILOG_MACRO "USE_FB=1"
-set_global_assignment -name VERILOG_MACRO "USE_SDRAM=1"
-set_global_assignment -name VERILOG_MACRO "USE_DDRAM=1"
+#set_global_assignment -name VERILOG_MACRO "MISTER_FB=1"
+
+#enable it only if 8bit indexed mode is used in core
+#set_global_assignment -name VERILOG_MACRO "MISTER_FB_PALETTE=1"
 
 #do not enable DEBUG_NOHDMI in release!
-#set_global_assignment -name VERILOG_MACRO "DEBUG_NOHDMI=1"
+#set_global_assignment -name VERILOG_MACRO "MISTER_DEBUG_NOHDMI=1"
+
+# disable bilinear filtering when downscaling
+#set_global_assignment -name VERILOG_MACRO "MISTER_DOWNSCALE_NN=1"
+
+# disable adaptive scanline filtering
+#set_global_assignment -name VERILOG_MACRO "MISTER_DISABLE_ADAPTIVE=1"
+
+#use only 1MB per frame for scaler to free ~21MB DDR3 RAM
+#set_global_assignment -name VERILOG_MACRO "MISTER_SMALL_VBUF=1"
+
+# Disable YC / Composite output to save some resources
+#set_global_assignment -name VERILOG_MACRO "MISTER_DISABLE_YC=1"
+
+# Disable ALSA audio output to save some resources
+#set_global_assignment -name VERILOG_MACRO "MISTER_DISABLE_ALSA=1"
 
 source sys/sys.tcl
 source sys/sys_analog.tcl
 source files.qip
-set_global_assignment -name QIP_FILE rtl/pll.qip
-set_global_assignment -name VERILOG_FILE rtl/pll.v -library pll
-set_global_assignment -name VERILOG_FILE sys/pll_cfg.v
-set_global_assignment -name VERILOG_FILE sys/pll_cfg/altera_pll_reconfig_top.v
-set_global_assignment -name VERILOG_FILE sys/pll_cfg/altera_pll_reconfig_core.v
-set_global_assignment -name SYSTEMVERILOG_FILE sys/yc_out.sv
-set_global_assignment -name SYSTEMVERILOG_FILE sys/video_freezer.sv
-set_global_assignment -name SYSTEMVERILOG_FILE sys/video_freak.sv
-set_global_assignment -name SYSTEMVERILOG_FILE sys/shadowmask.sv
-set_global_assignment -name SYSTEMVERILOG_FILE sys/math.sv
-set_global_assignment -name SYSTEMVERILOG_FILE sys/hps_io.sv
-set_global_assignment -name QIP_FILE sys/pll_audio.qip
-set_global_assignment -name QIP_FILE sys/pll_hdmi.qip
-set_global_assignment -name QIP_FILE rtl/sp0256/pll_thevoice.qip
-set_global_assignment -name VHDL_FILE rtl/sp0256/fifo.vhd
-set_global_assignment -name QIP_FILE rtl/sp0256/sp256_003.qip
-set_global_assignment -name SDC_FILE Odyssey2.sdc
-set_global_assignment -name SYSTEMVERILOG_FILE Odyssey2.sv
-set_global_assignment -name VHDL_FILE rtl/sp0256/74ls74.vhd
-set_global_assignment -name QIP_FILE rtl/rom/char_rom.qip
-set_global_assignment -name QIP_FILE rtl/rom/rom.qip
-set_global_assignment -name VERILOG_FILE rtl/vga_to_greyscale.v
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/sp0256/compressor.sv
-set_global_assignment -name VHDL_FILE rtl/sp0256/sp0256_al2_decoded.vhd
-set_global_assignment -name VHDL_FILE rtl/sp0256/sp0256_004_decoded.vhd
-set_global_assignment -name VHDL_FILE rtl/sp0256/sp0256_003_decoded.vhd
-set_global_assignment -name VHDL_FILE rtl/sp0256/sp0256.vhd
-set_global_assignment -name VHDL_FILE rtl/t48/rom_t48.vhd
-set_global_assignment -name VHDL_FILE "rtl/vp_keymap-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/vp_keymap.vhd
-set_global_assignment -name VHDL_FILE "rtl/configurations/rom_t48-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/configurations/t8048_notri-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/system/wb_master-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/system/wb_master.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/system/t8048-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/system/t8048_notri.vhd
-set_global_assignment -name VHDL_FILE rtl/t48/system/t8048.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/system/t48_system_comp_pack-p.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/system/t48_rom-struct-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/system/t48_rom-struct-a.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/system/t48_rom-e.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/system/lpm_rom.vhd
-set_global_assignment -name VHDL_FILE rtl/t48/system/lpm_ram_dq.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/system/generic_ram_ena-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/system/generic_ram_ena.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/timer-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/timer.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/t48_tb_pack-p.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/t48_pack-p.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/t48_core-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/t48_core_comp_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/t48_core.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/t48_comp_pack-p.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/psw-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/psw.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/pmem_ctrl-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/pmem_ctrl_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/pmem_ctrl.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/p2-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/p2.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/p1-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/p1.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/int-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/int.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/dmem_ctrl-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/dmem_ctrl_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/dmem_ctrl.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/decoder-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/decoder_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/decoder.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/db_bus-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/db_bus.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/cond_branch-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/cond_branch_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/cond_branch.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/clock_ctrl-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/clock_ctrl.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/bus_mux-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/bus_mux.vhd
-set_global_assignment -name VHDL_FILE "rtl/t48/alu-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/t48/alu_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/t48/alu.vhd
-set_global_assignment -name VHDL_FILE "rtl/configurations/vp_glue-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/configurations/vp_console-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_top_sync-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_top_sync.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_sync_gen-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_sync_gen.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_sound-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_sound_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_sound.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_pack-p.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_minor-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_minor_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_minor.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_major-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_major_quad_obj-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_major_quad_obj.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_major_pack-p.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_major_obj-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_major_obj.vhd
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_major.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_grid-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_grid_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_grid.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_cpuio-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_cpuio.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_core-c.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_core_comp_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_core.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_comp_pack-p.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_col_pack-p.vhd"
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_col_mux-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_col_mux.vhd
-set_global_assignment -name VHDL_FILE "rtl/i8244/i8244_charset_rom-c.vhd"
-set_global_assignment -name VHDL_FILE rtl/i8244/i8244_charset_rom.vhd
-set_global_assignment -name VHDL_FILE "rtl/vp_tb_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/vp_glue.vhd
-set_global_assignment -name VHDL_FILE "rtl/vp_console_comp_pack-p.vhd"
-set_global_assignment -name VHDL_FILE rtl/vp_console.vhd
-set_global_assignment -name CDF_FILE jtag.cdf
-set_global_assignment -name QIP_FILE sys/sys.qip
-set_global_assignment -name VERILOG_FILE sys/pll_cfg/pll_cfg_hdmi.v
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

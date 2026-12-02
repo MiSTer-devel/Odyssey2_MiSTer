@@ -36,3 +36,8 @@ c5_pin_model_dump.txt
 *~
 *.xml
 *.cdf
+
+# Agent scratch and local search index
+.agents/tmp/
+.qmd/index.sqlite
+/references/
