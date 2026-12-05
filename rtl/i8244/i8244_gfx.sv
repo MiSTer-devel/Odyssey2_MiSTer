@@ -28,13 +28,13 @@
 //
 // Chars and quads run on whole CLKs. A sprite row shifted by X9 or S starts
 // one tick later, on the other CLK edge; a double-size row starts a whole CLK
-// later. The CAMs and shifters keep running while the display is off; display
-// enable gates only what reaches the pixels and the collision detector.
+// later. A char or sprite that has shown a row does not fire while the
+// display is off, so it cannot end there: a char carries on into the next
+// glyph and a sprite's row counter wraps. One locked with the display off
+// runs unseen. Quads fire regardless and end on their fourth char.
 
 module i8244_gfx #(
-	/* verilator lint_off UNUSEDPARAM */
 	parameter integer VARIANT  = 8244,
-	/* verilator lint_on UNUSEDPARAM */
 	parameter         CHR_INIT = "rtl/roms/data5.mem",
 	parameter         CHR_MIF  = "rtl/roms/data5.mif",
 	parameter bit     X9_HALF  = 1'b1,   // 0: X9 and S shift a whole CLK
@@ -313,6 +313,7 @@ module i8244_gfx #(
 
 	logic [11:0] vl_c;              // vertical lock per char
 	logic [3:0]  vl_q;              // vertical lock per quad
+	logic [11:0] sh_c;              // has shown a row since locking
 	logic [3:0]  qprog;             // quad has fired its first char this line
 	logic [1:0]  qsub [0:3];        // next char of the quad
 
@@ -326,12 +327,13 @@ module i8244_gfx #(
 		lss  = 12'd0;
 		hm_n = 5'd0;
 		for (int i = 0; i < 12; i++) begin
-			hm_c[i] = vl_c[i] & cam_ok & (cam_dot == chr_x[i]);
+			hm_c[i] = vl_c[i] & cam_ok & (dispen | ~sh_c[i]) & (cam_dot == chr_x[i]);
 			if (hm_c[i])
 				lss = lss | {chr_col[i], chr_ptr[i]};
 			hm_n = hm_n + {4'd0, hm_c[i]};
 		end
 		for (int q = 0; q < 4; q++) begin
+			// A quad still fires with the display off, so it ends on its fourth char.
 			hm_q[q] = vl_q[q] & cam_ok & (qprog[q] ? (cam_dot[3:0] == quad_x[q][3:0])
 			                                       : (cam_dot == quad_x[q]));
 			qsel[q] = {2'(q), qprog[q] ? qsub[q] : 2'd0};
@@ -377,6 +379,9 @@ module i8244_gfx #(
 	// Line bit 8 must be clear for a vertical match.
 	wire line_ok = ~vpos[8] & ~vbl;
 
+	// The 8244 draws no char or quad above line 0Eh; the 8245 does.
+	wire mj_line = line_ok & ((VARIANT != 8244) | (vpos[7:0] >= 8'h0E));
+
 	always_ff @(posedge clk) begin
 		if (t_odd) begin
 			if (m_load) begin
@@ -390,12 +395,15 @@ module i8244_gfx #(
 			end
 
 			for (int i = 0; i < 12; i++) begin
-				if (vbl)
+				if (vbl || (hm_c[i] && m_eop)) begin
 					vl_c[i] <= 1'b0;
-				else if (hm_c[i] && m_eop)
-					vl_c[i] <= 1'b0;
-				else if (line_ok && vpos[7:0] == {chr_y[i], 1'b0})
-					vl_c[i] <= 1'b1;
+					sh_c[i] <= 1'b0;
+				end else begin
+					if (mj_line && vpos[7:0] == {chr_y[i], 1'b0})
+						vl_c[i] <= 1'b1;
+					if (hm_c[i] && dispen)
+						sh_c[i] <= 1'b1;
+				end
 			end
 
 			// The fourth char of a quad ends the whole quad.
@@ -404,7 +412,7 @@ module i8244_gfx #(
 					vl_q[q] <= 1'b0;
 				else if (hm_q[q] && qprog[q] && qsub[q] == 2'd3 && m_eop)
 					vl_q[q] <= 1'b0;
-				else if (line_ok && vpos[7:0] == {quad_y[q], 1'b0})
+				else if (mj_line && vpos[7:0] == {quad_y[q], 1'b0})
 					vl_q[q] <= 1'b1;
 
 				if (vbl) begin
@@ -434,6 +442,7 @@ module i8244_gfx #(
 			hbl_q <= hbl;
 			vl_c  <= 12'd0;
 			vl_q  <= 4'd0;
+			sh_c  <= 12'd0;
 			qprog <= 4'd0;
 			for (int q = 0; q < 4; q++)
 				qsub[q] <= 2'd0;
@@ -446,6 +455,7 @@ module i8244_gfx #(
 	// ------------------------------------------------------------------
 
 	logic [3:0] vl_s;               // vertical lock
+	logic [3:0] sh_s;               // has shown a row since locking
 	logic [3:0] s_run;              // first row loaded, row counter running
 	logic [2:0] s_row  [0:3];
 	logic [1:0] s_line [0:3];       // line within the row
@@ -458,15 +468,18 @@ module i8244_gfx #(
 	logic [3:0] s_go;               // load this tick
 	logic [3:0] s_shift;            // this row starts late
 	logic [3:0] s_last;             // last line of the row
+	logic [3:0] spr_pos_wr;         // CPU writes this sprite's Y or X
 
 	always_comb begin
 		for (int i = 0; i < 4; i++) begin
-			hm_s[i]    = vl_s[i] & cam_ok & (cam_dot == spr_x[i]) & t_odd;
+			hm_s[i]    = vl_s[i] & cam_ok & (dispen | ~sh_s[i]) & (cam_dot == spr_x[i]) & t_odd;
 			// Even rows move by X9 xor S, odd rows by X9.
 			s_shift[i] = s_row[i][0] ? spr_a[i][0] : (spr_a[i][0] ^ spr_a[i][1]);
 			s_dly[i]   = !s_shift[i] ? 2'd0 : (spr_a[i][2] || !X9_HALF) ? 2'd2 : 2'd1;
-			s_go[i]    = tick & ((hm_s[i] && s_dly[i] == 2'd0) || s_pend[i] == 2'd1);
+			s_go[i]    = tick & (dispen | ~sh_s[i]) & ((hm_s[i] && s_dly[i] == 2'd0) || s_pend[i] == 2'd1);
 			s_last[i]  = s_line[i] == (spr_a[i][2] ? 2'd3 : 2'd1);
+			spr_pos_wr[i] = acc_wr && is_obj && !dispen && acc_addr[7:4] == 4'h0
+			                && acc_addr[3:2] == 2'(i) && !acc_addr[1];
 		end
 	end
 
@@ -474,6 +487,12 @@ module i8244_gfx #(
 		for (int i = 0; i < 4; i++) begin
 			if (t_odd && line_ok && vpos[7:0] == spr_y[i])
 				vl_s[i] <= 1'b1;
+			if (s_go[i] && dispen)
+				sh_s[i] <= 1'b1;
+			if (spr_pos_wr[i] && !acc_addr[0]) begin
+				vl_s[i] <= 1'b0;
+				sh_s[i] <= 1'b0;
+			end
 
 			if (hm_s[i] && s_dly[i] != 2'd0)
 				s_pend[i] <= s_dly[i];
@@ -506,6 +525,7 @@ module i8244_gfx #(
 				s_run[i] <= 1'b1;
 			if (s_go[i] && s_row[i] == 3'd7 && s_last[i]) begin
 				vl_s[i]   <= 1'b0;
+				sh_s[i]   <= 1'b0;
 				s_run[i]  <= 1'b0;
 				s_row[i]  <= 3'd0;
 				s_line[i] <= 2'd0;
@@ -513,6 +533,15 @@ module i8244_gfx #(
 
 			if (tick && vbl) begin
 				vl_s[i]   <= 1'b0;
+				sh_s[i]   <= 1'b0;
+				s_run[i]  <= 1'b0;
+				s_row[i]  <= 3'd0;
+				s_line[i] <= 2'd0;
+				s_pend[i] <= 2'd0;
+			end
+
+			// Writing X or Y restarts the row counter; Y also drops the lock.
+			if (spr_pos_wr[i]) begin
 				s_run[i]  <= 1'b0;
 				s_row[i]  <= 3'd0;
 				s_line[i] <= 2'd0;
@@ -521,6 +550,7 @@ module i8244_gfx #(
 
 			if (ss_load) begin
 				vl_s[i]   <= 1'b0;
+				sh_s[i]   <= 1'b0;
 				s_run[i]  <= 1'b0;
 				s_row[i]  <= 3'd0;
 				s_line[i] <= 2'd0;

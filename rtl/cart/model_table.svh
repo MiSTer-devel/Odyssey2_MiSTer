@@ -10,7 +10,7 @@
 //   voice  MT_VOICE_NONE, MT_VOICE_OPTIONAL, MT_VOICE_NEEDED
 
 /* verilator lint_off UNUSEDPARAM */
-localparam int         MODEL_TABLE_N     = 246;
+localparam int         MODEL_TABLE_N     = 254;
 localparam int         MODEL_TABLE_AW    = 9;
 localparam int         MODEL_TABLE_DW    = 37;
 localparam             MODEL_TABLE_MIF   = "rtl/cart/model_table.mif";

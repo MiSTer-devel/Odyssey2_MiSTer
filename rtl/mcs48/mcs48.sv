@@ -178,7 +178,7 @@ module mcs48 #(
 	logic [4:0]  presc;     // ALE divided by 32
 	logic        run, cmode;
 	logic        tflag, tirq_pend, tie, xie, in_irq;
-	logic        t1_smp;
+	logic        t1_s4, t1_smp;   // T1 at the last S4 and the one before
 	logic        int_smp;   // INT taken at ALE fall
 	logic        t0_en = 1'b0;
 	logic        t0_clk;
@@ -711,6 +711,7 @@ module mcs48 #(
 			tflag     <= ss_st.tflag;
 			tirq_pend <= ss_st.tirq_pend;
 			tie       <= ss_st.tie;
+			t1_s4     <= t1_i;
 			t1_smp    <= t1_i;     // no T1 edge on release
 			int_smp   <= 1'b0;
 			t0_clk  <= 1'b0;
@@ -749,11 +750,13 @@ module mcs48 #(
 			if (e9 & c0 & is_op & (ir == 8'h16))
 				tflag <= 1'b0;
 
-			// S4: prescaler, T1 sample and the count
+			// S4: prescaler, T1 sample and the count. A T1 fall counts one
+			// cycle after the S4 that first sees it low.
 			if (e12) begin
 				presc  <= presc + 5'd1;
-				t1_smp <= t1_i;
-				if (run & ((~cmode & (presc == 5'd31)) | (cmode & t1_smp & ~t1_i))) begin
+				t1_s4  <= t1_i;
+				t1_smp <= t1_s4;
+				if (run & ((~cmode & (presc == 5'd31)) | (cmode & t1_smp & ~t1_s4))) begin
 					timer <= timer + 8'd1;
 					if (timer == 8'hFF) begin
 						tflag <= 1'b1;

@@ -28,11 +28,11 @@
 // The Odyssey3 board is undocumented; its build (VARIANT "O3") is inferred
 // throughout. An 8244 takes the 8245's place, clocked straight from
 // ce_vdc, and stays master (M/S high), so the frame is the 8244's own 263
-// lines. The 8244's pin 5 carries composite sync, so the VIN lock uses BG
-// through a spare IC694 inverter: IC660A holds CK_VIN from the TL rise to
-// the BG rise. CK_VIN comes from its own half-crystal flip-flop held by
-// that gate, so the VIN can stop for half clocks and stays in step with the
-// 8244's 227.5-clock line. IC664 counts TL during the 8244's VBL and the
+// lines. IC660A holds CK_VIN from the TL rise to the fall of the 8244's
+// pin 5 (composite sync) on active lines, and to the BG rise (through a
+// spare IC694 inverter) in the VBL. CK_VIN comes from its own half-crystal
+// flip-flop held by that gate, so the VIN can stop for half clocks and
+// stays in step with the 8244's 227.5-clock line. IC664 counts TL during the 8244's VBL and the
 // Odyssey3 PROM image pulses VSY1 on VBL lines 3-5, which puts the VIN's
 // first display line (R6 = 0) on 8244 line 14, where an object at Y = 15 starts.
 
@@ -514,15 +514,15 @@ module board_g7400
 	// while the gate is open, and only a passed rise gets its fall, so the
 	// EF9340 sees whole clocks; a short pulse is dropped.
 	// Odyssey3: CK_VIN toggles at every crystal edge while the gate is open
-	// and holds its level while it is shut.
+	// and drops low while it is shut, so it restarts on a rise.
 	logic ck_vin_high;
 	logic ck_vin_ce, ck_vin_ce_fall;
 
 	generate
 	if (IS_O3) begin : g_o3_ck_vin
-		wire step = (ck_ce | ck_ce_fall) & n_ckgate;
-		assign ck_vin_ce      = step & ~ck_vin_high;
-		assign ck_vin_ce_fall = step & ck_vin_high;
+		wire ck_any = ck_ce | ck_ce_fall;
+		assign ck_vin_ce      = ck_any & n_ckgate & ~ck_vin_high;
+		assign ck_vin_ce_fall = ck_any & ck_vin_high;
 	end else begin : g_ck_vin
 		assign ck_vin_ce      = ck_ce & n_ckgate;
 		assign ck_vin_ce_fall = ck_ce_fall & ck_vin_high;
@@ -606,9 +606,14 @@ module board_g7400
 	assign n_virq_n = ic659_q_n[2];
 
 	// FF1: the VIN clock gate. FF2: L/2, HSY halved for the PAL switch.
+	// Odyssey3 (tuned): pin 5's sync fall releases the gate on active lines,
+	// as on the G7400, so its VP+ layer lines up as on the G7400; /BG keeps
+	// the lock through the VBL, where composite sync is serrated.
+	wire ckgate_clr_n = (IS_O3 && vblx) ? ic694_y[3] : hsy;
+
 	ttl_74ls74 #(.SS_BASE(SSW_IC660), .SAVESTATE(SAVESTATE)) ic660 (
 		.clk     (clk),
-		.clr_n_i ({1'b1, IS_O3 ? ic694_y[3] : hsy}),
+		.clr_n_i ({1'b1, ckgate_clr_n}),
 		.d_i     ({n_half_n, 1'b1}),
 		.clk_i   ({hsy, tl}),
 		.pre_n_i (2'b11),
